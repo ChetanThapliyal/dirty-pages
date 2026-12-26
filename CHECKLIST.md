@@ -24,7 +24,7 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 ## Phase 2. A push runs a job: Sat Dec 26 to Sun Dec 27
 
 - [x] `git init`, first commit
-- [ ] **You:** create the public repository
+- [x] Public repository
 - [x] **You:** GitHub App with repository Administration read and write, installed on one repository. Key stays on the server
 - [x] A scale set registers on a personal-account repository. No organization needed
 - [x] Write down the messages listener, controller and `dp` exchange ([docs/protocol.md](docs/protocol.md))
@@ -38,19 +38,19 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 
 ## Phase 3. `dp split`: Mon Dec 28
 
-- [ ] `dp` agent in the VM, reached over `exec`. `dp split` finds it on a local socket
-- [ ] Freeze only the runner and the waiting step, not what the job left running in the background. Capture, wait until the instant is taken, thaw
-- [ ] Copies: own network, outbound off, runner killed, new `/etc/machine-id`
-- [ ] Run the command as the job's user. Output with a copy number, exit codes back
-- [ ] Remove copies, networks and the point, also after a failure
-- [ ] **A real workflow splits into 4 and goes green**
+- [x] `dp` agent in the VM, reached over `exec`. `dp split` finds it on a local socket
+- [x] Freeze only the runner and the waiting step, not what the job left running in the background. Capture, wait until the instant is taken, thaw
+- [x] Copies: own network, outbound off, runner killed, new `/etc/machine-id`
+- [x] Run the command as the job's user. Output with a copy number, exit codes back
+- [x] Remove copies, networks and the point, also after a failure
+- [x] **A real workflow splits into 4 and goes green** ([log](bench/results/2026-12-26-first-splits.md))
 
 ## Phase 4. Split safety: Tue Dec 29
 
-- [ ] Clean the copy: runner credentials, `_work/_temp`, tokens in the environment
-- [ ] Every copy ends as passed, failed, timed out or lost. A lost copy fails the step
-- [ ] Cancelled job, killed copy, full server: each has a test
-- [ ] The packet check runs against the real product, not only by hand
+- [x] Clean the copy: runner credentials, `_work/_temp`, tokens in the environment
+- [x] Every copy ends as passed, failed, timed out or lost. A lost copy fails the step
+- [ ] Cancelled job and killed copy are tested, live too. Still open: a server without memory for the copies
+- [ ] The packet check runs from one command. Done once against the real product: nothing left the copies
 - [ ] Result files copied back
 - [ ] **Every rule in PLAN.md has a test**
 

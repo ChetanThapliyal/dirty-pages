@@ -20,7 +20,7 @@ steps:
   - run: dp split --copies 4 -- ./run-tests.sh --shard {index}/{total}
 ```
 
-This syntax is a proposal. Nothing is built yet.
+This works since Dec 26 ([first splits](bench/results/2026-12-26-first-splits.md)).
 
 ## Decision and gates
 
@@ -141,7 +141,7 @@ Keep these times apart: **fork** (request to VM answering), **split** (`dp split
 | Runner loses its job during a freeze | Tested: an 85 s freeze did no harm. Each renewal is good for 10 minutes | Give up on a split that would freeze it for more than 5 minutes |
 | Memory: 16 GB (n2-standard-4) | Default overcommit is 2x, and each VM needs its full size free when placed. A copy has the original's size | 2 GB job VMs, at most 4 copies |
 | Slow assignment after a listener restart | An open report describes waits of minutes ([scaleset 156](https://github.com/actions/scaleset/issues/156)) | Test it. Creating a fresh scale set helped in one of the reporter's two runs |
-| Scale sets on a personal-account repo | Not confirmed in GitHub's docs | Try Dec 25. If refused, use a free organization |
+| Scale sets on a personal-account repo | Works, tried Dec 26 | None needed |
 | Disks made at the same moment | virtax [issue 1944](https://github.com/boxd-sh/virtax/issues/1944) concerns disks from new images | Build one template at a time |
 | Capture chains stop at 63 | virtax [issue 1935](https://github.com/boxd-sh/virtax/issues/1935) | Rebuild templates from the image, never capture on a capture |
 

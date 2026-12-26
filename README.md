@@ -6,16 +6,15 @@ Dirty Pages is a self-hosted GitHub Actions runner on [virtax](https://virtax.de
 starts its database and loads its data once. One step then forks the running VM into copies, and each copy runs a
 share of the tests with everything already in memory.
 
-> **Status, Dec 26, 2026: half built.** A push runs jobs in fresh VMs ([log](bench/results/2026-12-26-first-jobs.md)).
-> Splitting works with scripts ([results](bench/results/2026-12-26-gate-b.md)), but `dp split` does not exist yet.
-> This page describes what we intend to build for the virtax holiday hackathon. Progress: [CHECKLIST.md](CHECKLIST.md).
+> **Status, Dec 26, 2026: it works, and is young.** A push runs a job in a fresh VM, and `dp split` splits it
+> ([first splits](bench/results/2026-12-26-first-splits.md)). No benchmark and no tested install guide yet. Progress: [CHECKLIST.md](CHECKLIST.md).
 
 ## The problem
 
 To run tests in parallel on GitHub Actions, you start several jobs, and each one repeats the same setup.
 Caches save downloads, but they do not save a started database, loaded data or a warm process.
 
-## How it will look
+## How it looks
 
 ```yaml
 jobs:
@@ -27,7 +26,7 @@ jobs:
       - run: dp split --copies 4 -- ./run-tests.sh --shard {index}/{total}
 ```
 
-## How it will work
+## How it works
 
 1. A job arrives, and a fresh VM is forked for it from a warm template.
 2. `dp split` freezes GitHub's runner for a moment and captures the job's VM, memory and disk together, as a virtax point.
@@ -36,6 +35,9 @@ jobs:
 5. The copies and the point are removed. If a copy fails, the step fails.
 
 The design, its rules and its risks are in [PLAN.md](PLAN.md).
+
+Copies cannot reach the network at all, so tests that need the internet do not belong in a split.
+A copy also holds everything the job's memory holds. Treat it as knowing every secret the job knows.
 
 ## Layout
 

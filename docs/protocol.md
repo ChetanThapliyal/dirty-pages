@@ -51,8 +51,8 @@ All of it runs over virtax's `exec`, as root unless said. It needs no network in
 | Command | Lives | Does |
 |---|---|---|
 | `dp agent` | As long as the job. Started with `keep` and the name `dp-agent`, so a restarted controller joins it again | Passes split requests and output between `dp split` and the controller |
-| `dp freeze --pid N` | Short | Moves process N, its parents and the agent into the cgroup `dp-frozen`, freezes it, and answers once all are frozen |
-| `dp thaw` | Short | Thaws that cgroup |
+| `dp freeze --pid N` | Short | Moves process N, its parents and the agent into the cgroup `dp-frozen`, freezes it, and answers once all are frozen. Fails if any process of GitHub's runner is outside |
+| `dp thaw` | Short | Thaws that cgroup and moves the processes back to where they were. Had they stayed, what a later step starts would be in the group too, and be killed in the next copies |
 | `dp clean-copy` | Short, only in a copy | Kills the frozen processes, waits for `populated 0` in `cgroup.events` (the process list empties earlier), checks that no runner is alive, removes the runner's credentials and step files, writes a new `/etc/machine-id` |
 | `run.sh` | As long as the job, as user `runner` | GitHub's runner. Its configuration arrives on standard input, never as an argument |
 
@@ -66,24 +66,27 @@ Agent to controller:
 
 | `type` | Fields | Meaning |
 |---|---|---|
-| `hello` | `version` | First line, and again after a join |
-| `split` | `id`, `pid`, `copies`, `command`, `cwd`, `env`, `timeout`, `collect` | A step asks for a split. `pid` is the `dp split` process |
+| `hello` | | Answer to `reset`. The controller ignores everything the agent said before it |
+| `split` | `id`, `pid`, `user`, `copies`, `command`, `cwd`, `env`, `timeout` | A step asks for a split. `pid` and `user` are the caller's, told by the kernel and not by the caller. `timeout` is in seconds, for each copy's command |
 | `cancel` | `id` | `dp split` went away: the job was cancelled or the step ended |
 
 Controller to agent:
 
 | `type` | Fields | Meaning |
 |---|---|---|
+| `reset` | | First line after a start or a join. Every split ends; its step fails |
 | `refused` | `id`, `error` | No split was made. The job is untouched |
 | `started` | `id`, `ms` | The point is taken and the runner runs again |
+| `copy_started` | `id`, `copy`, `ms` | The copy is clean and its command begins |
 | `output` | `id`, `copy`, `stream`, `data` | Bytes a copy wrote, base64, at most 32 KiB. `stream` is `out` or `err` |
-| `copy_done` | `id`, `copy`, `outcome`, `code`, `ms` | Sent exactly once per copy |
+| `copy_done` | `id`, `copy`, `outcome`, `code`, `ms`, `error` | Sent exactly once per copy |
 | `split_done` | `id`, `outcome` | Last line of a split |
 
 ## 3. A split, in order
 
-1. `dp split` connects to `/run/dp/agent.sock`, which only the job's user and root can open, and sends its request.
-2. The controller refuses if the copies do not fit in the server's memory, if another split of this job is running, or if the request is a copy's own.
+1. `dp split` connects to `/run/dp/agent.sock`, which only the job's user and root can open, and sends its request. The connection stays open: when it ends early, that is a `cancel`.
+2. The controller refuses more copies than `DP_MAX_COPIES`, the limit for all jobs together. If other splits hold the places now, or another split
+   of this job runs, it waits its turn; the job is not frozen meanwhile. A copy cannot ask: its agent is dead.
 3. `dp freeze`. If it does not answer ok, the controller thaws and refuses.
 4. Capture, then copy the point's boot disk, asking again while virtax says it "is still being made". `capture` itself returns
    before the instant is taken; the first accepted copy shows that it has been. After 5 minutes the controller gives up.
@@ -92,8 +95,9 @@ Controller to agent:
 6. For each copy, at the same time: copy the disk (the first is made already), make a network, start the VM from the point with outbound traffic off.
 7. `dp clean-copy`. It first checks that the runner is still frozen, so a wrong step 4 would show. If it does not answer ok, the copy is `lost`, and its command is never run.
 8. Run the command as `runner`, in the step's folder, with the step's environment as cleaned below.
-9. Copy the `collect` files into `dp-results/<copy>/` in the original.
-10. Remove the copy, its disk and its network. After the last one, remove the point.
+9. Remove the copy, its disk and its network. After the last one, remove the point.
+
+Not built yet: copying result files back.
 
 ### Outcomes
 
@@ -132,5 +136,5 @@ When it starts, before it takes work, the controller:
 
 1. thaws every job VM that is frozen;
 2. removes every copy and every split's point, disk and network;
-3. joins the agent of each job VM whose runner still runs, and tells it that any split in progress was `lost`;
+3. joins the agent of each job VM whose runner still runs and sends `reset`, so a step that waits for a split fails and the job goes on;
 4. removes every other job VM.
