@@ -2,6 +2,7 @@ import { connect } from "virtax";
 import { Listener } from "./listener.ts";
 import { log, why } from "./log.ts";
 import { Pool, type Limits } from "./pool.ts";
+import { Splits } from "./split.ts";
 import { Vms } from "./vms.ts";
 
 function whole(name: string, otherwise: number): number {
@@ -17,7 +18,7 @@ async function main(): Promise<void> {
   const vms = new Vms(client, log);
 
   if (process.argv[2] === "clean") {
-    log("clean.done", { removed: await vms.sweep(() => new Set()) });
+    log("clean.done", { removed: await vms.sweep(() => new Set(), () => new Set()) });
     await client.close();
     return;
   }
@@ -30,6 +31,7 @@ async function main(): Promise<void> {
     retryMs: 1000,
   };
   await vms.template(); // says at once when there is none
+  const splits = new Splits(vms, { copies: whole("DP_MAX_COPIES", 4), frozenMs: 5 * 60_000, thawAgainMs: 100 }, log);
   const listener: Listener = new Listener({
     command: [process.env["DP_LISTENER"] || "listener"],
     max: limits.max,
@@ -40,7 +42,7 @@ async function main(): Promise<void> {
       completed: (name, result) => pool.completed(name, result),
     },
   });
-  const pool = new Pool(vms, listener, limits, log, () => {
+  const pool = new Pool(vms, splits, listener, limits, log, () => {
     log("failed", { why: "another controller works with these VMs: this one stops" });
     process.exit(3); // scripts/controller.service does not start it again after this
   });
@@ -48,12 +50,12 @@ async function main(): Promise<void> {
   listener.start();
   pool.open();
 
-  const sweeping = setInterval(() => void vms.sweep(() => pool.names).catch((error) => log("sweep.failed", { why: why(error) })), 5 * 60_000);
+  const sweeping = setInterval(() => void pool.sweep().catch((error) => log("sweep.failed", { why: why(error) })), 5 * 60_000);
   const stop = async (signal: string) => {
     log("stopping", { signal, jobsLeftRunning: pool.names.size });
     clearInterval(sweeping);
     pool.close();
-    await listener.stop();
+    await Promise.all([listener.stop(), splits.close()]);
     process.exit(0);
   };
   process.once("SIGTERM", (signal) => void stop(signal));

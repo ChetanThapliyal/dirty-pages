@@ -15,6 +15,11 @@ export class TakenOver extends Error {
   }
 }
 
+type Labels = Readonly<Record<string, string>>;
+
+/** The part of us in the VM. */
+const dp = "/opt/dp/dp";
+
 /** virtax waits without a limit of its own, so each wait gets one. */
 const startWithin = 60_000;
 
@@ -44,21 +49,30 @@ export class Vms {
     return newest;
   }
 
-  /** A job VM: a fork of the template, on a network of its own. */
+  /** A job VM: a fork of the template. */
   async fork(name: string): Promise<OciMachine> {
-    const labels = { [label.role]: "job", [label.job]: name };
-    const template = await this.template();
+    return this.#fork(await this.template(), name, { [label.role]: "job", [label.job]: name }, true);
+  }
+
+  /** A copy of a job VM. Nothing it sends leaves its network, from its first moment. */
+  async copy(point: OciPoint, name: string, labels: Labels): Promise<OciMachine> {
+    return this.#fork(point, name, labels, false);
+  }
+
+  /** A VM that carries on from a point, on a network of its own: rules for outbound traffic do not cover its neighbours. */
+  async #fork(point: OciPoint, name: string, labels: Labels, egress: boolean): Promise<OciMachine> {
     // Both have to be decided before either's failure is told: what is still being made then could not be cleaned up.
     const [network, disk] = await bothOf(
       this.#client.network.create({ name, labels }),
-      this.#client.disk.copy(template.disks["boot"]!, { name, labels }, { wait: true, signal: AbortSignal.timeout(startWithin) }),
+      this.#client.disk.copy(point.disks["boot"]!, { name, labels }, { wait: true, signal: AbortSignal.timeout(startWithin) }),
     );
     const arrival = await this.#client.machine.create(
       {
         name,
         labels,
-        from: { kind: "oci", disk: disk.id, point: template.id },
-        devices: [this.#client.machine.device.net({ name: "eth0", network })],
+        // Written out, because the SDK's own way waits until all of the point is in the pool.
+        from: { kind: "oci", disk: disk.id, point: point.id },
+        devices: [this.#client.machine.device.net({ name: "eth0", network, egress })],
       },
       { wait: true, signal: AbortSignal.timeout(startWithin) },
     );
@@ -126,9 +140,61 @@ export class Vms {
     return (await this.#client.machine.exec(machine, ["pgrep", "-x", "Runner.Worker"], { timeout: 10 })).code === 0;
   }
 
-  /** Lets a runner run that a controller froze and did not live to thaw. */
+  /** Our agent in a job VM: the one that runs there already, or a new one. Both outlive the connection. */
+  async agent(machine: OciMachine): Promise<Process> {
+    try {
+      return await this.#client.machine.join(machine, "dp-agent");
+    } catch (error) {
+      if (!failed(error, "missing")) throw error;
+    }
+    return this.#client.machine.spawn(machine, [dp, "agent"], { keep: true, as: "dp-agent" });
+  }
+
+  /** Stops the runner, the waiting step above `pid` and our agent. The rest of the VM runs on. */
+  async freeze(machine: OciMachine, pid: number): Promise<void> {
+    await this.#tell(machine, [dp, "freeze", "--pid", String(pid)]);
+  }
+
+  /** Lets them run again. Also for a VM a controller froze and did not live to thaw; does nothing where nothing is frozen. */
   async thaw(machine: OciMachine): Promise<void> {
-    await this.#client.machine.exec(machine, ["bash", "-c", "f=/sys/fs/cgroup/dp-frozen/cgroup.freeze; [ ! -e $f ] || echo 0 > $f"], { timeout: 10 });
+    await this.#tell(machine, ["bash", "-c", `[ ! -e /sys/fs/cgroup/dp-frozen/cgroup.freeze ] || exec ${dp} thaw`]);
+  }
+
+  /** Ends the duplicates of the runner and the agent in a copy, and fails unless they are surely gone. */
+  async clean(copy: OciMachine): Promise<void> {
+    await this.#tell(copy, [dp, "clean-copy"]);
+  }
+
+  async #tell(machine: OciMachine, command: string[]): Promise<void> {
+    const done = await this.#client.machine.exec(machine, command, { timeout: 20 });
+    if (done.code === 0) return;
+    let error = "";
+    try {
+      error = String(JSON.parse(new TextDecoder().decode(done.output)).error ?? "");
+    } catch {} // it did not get as far as an answer
+    throw new Error(error || `${command.slice(0, 2).join(" ")} ended with ${done.code}`);
+  }
+
+  /** Takes a point of the VM and answers once its instant has passed, which is seconds before the point is ready. */
+  async capture(machine: OciMachine, name: string, labels: Labels, signal: AbortSignal): Promise<OciPoint> {
+    const point = await this.#client.machine.capture(machine, { name, labels });
+    // `capture` itself answers before the instant. virtax takes a copy of the point's disk only after it.
+    for (;;) {
+      try {
+        await this.#client.disk.copy(point.disks["boot"]!, { name, labels }); // removed with the split: nobody should wait for it now
+        return point;
+      } catch (error) {
+        if (!failed(error, "conflict")) throw error;
+      }
+      await sleep(25, undefined, { signal });
+    }
+  }
+
+  /** Starts a command in a copy. */
+  async start(copy: OciMachine, command: readonly string[], options: { user: string; cwd: string; env: Labels }): Promise<Process> {
+    const process = await this.#client.machine.spawn(copy, [...command], options);
+    await process.end(); // as in any step, there is nothing to read
+    return process;
   }
 
   /** The job VMs there are, by the name of their job. */
@@ -142,22 +208,33 @@ export class Vms {
     await this.#removeAll((labels) => labels?.[label.job] === job);
   }
 
-  /** Removes what belongs to no job of `keep()`, which is read after the lists are, so that a job started meanwhile is safe. */
-  async sweep(keep: () => ReadonlySet<string>): Promise<number> {
+  /** Removes everything a split made. */
+  async removeSplit(split: string): Promise<void> {
+    await this.#removeAll((labels) => labels?.[label.split] === split);
+  }
+
+  /** Removes one copy with what only it has. */
+  async removeCopy(name: string, split: string): Promise<void> {
+    await this.#removeAll((labels, called) => called === name && labels?.[label.split] === split);
+  }
+
+  /** Removes what belongs to no job or split of these. They are read after the lists are, so that what started meanwhile is safe. */
+  async sweep(jobs: () => ReadonlySet<string>, splits: () => ReadonlySet<string>): Promise<number> {
     return this.#removeAll((labels) => {
       const job = labels?.[label.job];
-      return job !== undefined && labels?.[label.role] !== "template" && !keep().has(job);
+      const split = labels?.[label.split];
+      return job !== undefined && labels?.[label.role] !== "template" && !(jobs().has(job) && (split === undefined || splits().has(split)));
     });
   }
 
-  async #removeAll(ours: (labels: Readonly<Record<string, string>> | undefined) => boolean): Promise<number> {
+  async #removeAll(ours: (labels: Labels | undefined, name: string | undefined) => boolean): Promise<number> {
     let removed = 0;
     let trouble: unknown;
-    const each = async <Thing extends { id: string; labels?: Readonly<Record<string, string>> | undefined }>(
+    const each = async <Thing extends { id: string; name?: string | undefined; labels?: Labels | undefined }>(
       list: () => Promise<Thing[]>,
       remove: (thing: Thing) => Promise<unknown>,
     ) => {
-      const things = (await list()).filter((thing) => ours(thing.labels));
+      const things = (await list()).filter((thing) => ours(thing.labels, thing.name));
       await Promise.all(
         things.map(async (thing) => {
           try {

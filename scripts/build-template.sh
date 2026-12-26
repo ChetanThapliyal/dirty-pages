@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Builds the job VM's template and prints its point. Run on the server, with VIRTAX_API and VIRTAX_API_KEY set.
-#   [CPUS=2] [MEMORY=2G] [DISK=20G] ./scripts/build-template.sh
+#   [CPUS=2] [MEMORY=2G] [DISK=20G] [DP=bin/dp] ./scripts/build-template.sh
+# DP is the dp program: CGO_ENABLED=0 go build -o bin/dp ./cmd/dp
 # Older templates are left alone and listed, so that running jobs keep theirs.
 set -euo pipefail
 BASE=${BASE:-ghcr.io/actions/actions-runner:2.339.1}
-HERE=$(cd "$(dirname "$0")/.." && pwd); L=(--label dp.role=template) M= NET= D=
+HERE=$(cd "$(dirname "$0")/.." && pwd); L=(--label dp.role=template) M= NET= D= DP=${DP:-$HERE/bin/dp}
+[ -x "$DP" ] || { echo "there is no $DP" >&2; exit 1; }
 say() { echo "$*" >&2; }
 cleanup() {
   [ -z "$M" ] || { vx machine stop "$M" --force --wait; vx machine remove "$M" --disks all; D=; } >/dev/null 2>&1 || true
@@ -18,7 +20,7 @@ vx disk grow "$D" "${DISK:-20G}" >/dev/null 2>&1 || say "the disk stays at the i
 M=$(vx machine create "$D" --name dp-template "${L[@]}" --cpus "${CPUS:-2}" --memory "${MEMORY:-2G}" --net "eth0=$NET" --user root --wait --json \
   -- bash -c 'until [ -e /opt/dp/go ]; do sleep 0.1; done; exec /opt/dp/init' 2>/dev/null | jq -r .id)
 vx machine exec "$M" -- mkdir -p /opt/dp
-for f in init provision ${DP:+dp}; do
+for f in init provision dp; do
   [ "$f" = dp ] && src=$DP || src=$HERE/images/runner/$f
   vx machine exec --input "$M" -- bash -c "cat > /opt/dp/$f; chmod 755 /opt/dp/$f" < "$src"
 done

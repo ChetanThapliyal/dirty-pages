@@ -204,6 +204,6 @@ test("a sweep leaves the jobs there are and the template alone", async (t) => {
   pool.demand(1);
   await until(() => runners.length === 1);
   await client.network.create({ labels: { "dp.role": "copy", "dp.job": "gone", "dp.split": "s" } });
-  assert.equal(await new Vms(client, () => {}).sweep(() => pool.names), 1);
+  assert.equal(await new Vms(client, () => {}).sweep(() => pool.names, () => new Set()), 1);
   assert.deepEqual(await left(), { machines: 1, disks: 1, networks: 1, points: 0 });
 });

@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { OciMachine } from "virtax";
+import { Agent } from "./agent.ts";
 import type { GitHub, GitHubEvents } from "./listener.ts";
 import { why, type Log } from "./log.ts";
+import type { Splits } from "./split.ts";
 import { TakenOver, type Vms } from "./vms.ts";
 
 export interface Limits {
@@ -26,11 +28,13 @@ interface Job {
   since: number;
   end: (reason: string) => void;
   readonly ended: Promise<string>;
+  agent?: Agent;
 }
 
 /** Keeps as many job VMs as GitHub asks for. One VM runs one job and is removed. */
 export class Pool implements GitHubEvents {
   readonly #vms: Vms;
+  readonly #splits: Splits;
   readonly #github: GitHub;
   readonly #limits: Limits;
   readonly #log: Log;
@@ -41,12 +45,12 @@ export class Pool implements GitHubEvents {
   #failures = 0;
   #notBefore = 0;
   #timer: NodeJS.Timeout | undefined;
-
   readonly #takenOver: () => void;
 
-  constructor(vms: Vms, github: GitHub, limits: Limits, log: Log, takenOver: () => void = () => {}) {
+  constructor(vms: Vms, splits: Splits, github: GitHub, limits: Limits, log: Log, takenOver: () => void = () => {}) {
     this.#takenOver = takenOver;
     this.#vms = vms;
+    this.#splits = splits;
     this.#github = github;
     this.#limits = limits;
     this.#log = log;
@@ -64,10 +68,17 @@ export class Pool implements GitHubEvents {
       await this.#vms.thaw(machine);
       const job = this.#add(name, (await this.#vms.busy(machine)) ? "busy" : "idle");
       this.#log("job.taken-up", { job: name, state: job.state });
+      this.#attend(job, machine);
       this.#track(this.#watch(job, runner.ended));
     }
-    const removed = await this.#vms.sweep(() => this.names);
+    // Splits do not go on: their copies go, and the agent tells the step that they are lost.
+    const removed = await this.sweep();
     if (removed > 0) this.#log("recover.removed", { things: removed });
+  }
+
+  /** Removes what belongs to no job or split of ours. */
+  async sweep(): Promise<number> {
+    return this.#vms.sweep(() => this.names, () => this.#splits.active);
   }
 
   open(): void {
@@ -80,6 +91,11 @@ export class Pool implements GitHubEvents {
   close(): void {
     this.#open = false;
     clearInterval(this.#timer);
+  }
+
+  /** From now on the job can split. */
+  #attend(job: Job, machine: OciMachine): void {
+    job.agent = new Agent(this.#vms, this.#splits, job.name, machine, this.#log, (reason) => job.end(reason));
   }
 
   /** Waits until every job there is now has ended and its VM is gone. */
@@ -103,9 +119,9 @@ export class Pool implements GitHubEvents {
     const job = this.#jobs.get(name);
     this.#log("job.completed", { job: name, result });
     if (!job || job.state === "ending") return;
-    this.#to(job, "ending"); // no longer counted, so the next job's VM can start now
+    // No longer counted. GitHub's new demand comes right after this, and starts the next job's VM.
+    this.#to(job, "ending");
     setTimeout(() => job.end("the runner did not end by itself"), this.#limits.endMs).unref();
-    this.#converge();
   }
 
   #add(name: string, state: State): Job {
@@ -164,6 +180,7 @@ export class Pool implements GitHubEvents {
       if (jit.status === "rejected") throw jit.reason;
       machine = forked.value;
       const forkedMs = Date.now() - start;
+      this.#attend(job, machine);
       runner = await this.#vms.startRunner(machine, jit.value);
       if (job.state === "starting") this.#to(job, "idle");
       this.#failures = 0;
@@ -197,6 +214,8 @@ export class Pool implements GitHubEvents {
       return;
     }
     this.#log("job.ended", { job: job.name, why: reason });
+    // A runner may end before GitHub says so. Its job is not to be served twice; the next demand is exact again.
+    if (job.state === "idle" || job.state === "busy") this.#assigned = Math.max(0, this.#assigned - 1);
     await this.#remove(job);
   }
 
@@ -204,6 +223,7 @@ export class Pool implements GitHubEvents {
     this.#to(job, "ending");
     const start = Date.now();
     try {
+      await job.agent?.stop(); // first, so that no copy is made while the job's things are removed
       await this.#vms.remove(job.name);
       this.#log("job.removed", { job: job.name, ms: Date.now() - start });
     } catch (error) {

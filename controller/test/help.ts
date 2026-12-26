@@ -4,6 +4,7 @@ import { connect, type Client } from "virtax";
 import { control, type ControlOptions, type FakeExec, type FakeRan } from "virtax/testing";
 import type { GitHub } from "../src/listener.ts";
 import { Pool, type Limits } from "../src/pool.ts";
+import { Splits } from "../src/split.ts";
 import { Vms } from "../src/vms.ts";
 
 export async function until(what: () => boolean | Promise<boolean>, within = 5000): Promise<void> {
@@ -21,7 +22,7 @@ export interface Runner {
 }
 
 /** virtax's fake control plane with a template in it, and a GitHub that is an object. */
-export async function world(t: TestContext, options: { handlers?: ControlOptions["handlers"]; limits?: Partial<Limits> } = {}) {
+export async function world(t: TestContext, options: { handlers?: ControlOptions["handlers"]; run?: (exec: FakeExec) => FakeRan | Promise<FakeRan> | undefined; limits?: Partial<Limits> } = {}) {
   const runners: Runner[] = [];
   const execs: FakeExec[] = [];
   const state = { worker: false }; // whether a job runs in the VMs
@@ -29,6 +30,8 @@ export async function world(t: TestContext, options: { handlers?: ControlOptions
     ...(options.handlers ? { handlers: options.handlers } : {}),
     exec: (exec) => {
       execs.push(exec);
+      const ran = options.run?.(exec);
+      if (ran) return ran;
       if (exec.command[0] === "pgrep") return { code: state.worker ? 0 : 1 };
       if (!exec.command.at(-1)?.includes("run.sh")) return { code: 0 };
       return new Promise<FakeRan>((resolve) => runners.push({ exec, end: () => resolve({ code: 0 }) }));
@@ -65,13 +68,14 @@ export async function world(t: TestContext, options: { handlers?: ControlOptions
   const logs: string[] = [];
   const log = (event: string, fields?: object) => void logs.push(`${event} ${JSON.stringify(fields ?? {})}`);
   const limits: Limits = { max: 2, idleMs: 60_000, jobMs: 3_600_000, endMs: 5000, retryMs: 20, ...options.limits };
+  const vms = new Vms(client, log);
   /** A controller, as after a start. */
   const controller = (takenOver?: () => void) => {
-    const pool = new Pool(new Vms(client, log), github, limits, log, takenOver);
+    const pool = new Pool(vms, new Splits(vms, splitLimits, log), github, limits, log, takenOver);
     t.after(() => pool.close());
     return pool;
   };
-  return { client, runners, execs, github, asked, logs, state, template, controller, left: () => left(client) };
+  return { client, vms, log, runners, execs, github, asked, logs, state, template, controller, left: () => left(client) };
 }
 
 /** What there is besides the template. */
@@ -79,5 +83,7 @@ export async function left(client: Client): Promise<{ machines: number; disks: n
   const [machines, disks, networks, points] = await Promise.all([client.machine.list(), client.disk.list({ frozen: false }), client.network.list(), client.point.list()]);
   return { machines: machines.length, disks: disks.length, networks: networks.length, points: points.length - 1 };
 }
+
+export const splitLimits = { copies: 4, frozenMs: 5000, thawAgainMs: 1 };
 
 export const nothing = { machines: 0, disks: 0, networks: 0, points: 0 };
