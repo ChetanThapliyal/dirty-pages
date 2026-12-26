@@ -67,8 +67,8 @@ GitHub <--long poll-- listener (Go) --JSON lines--> controller (TypeScript, virt
 
 1. `dp split` sends the command, folder and copy count to the controller, then waits.
 2. The controller moves the waiting step, its parents up to `run.sh`, and our own agent into one cgroup and freezes it.
-   Every copy then wakes
-   with a runner that cannot run, while the job's own background programs carry on. It captures a
+   Every copy then wakes with a
+   runner that cannot run, while the job's own background programs carry on. It captures a
    point, waits until it is **ready**, then thaws, always from outside the VM. `capture` returns earlier, and nothing tells when the instant was taken.
 3. For each copy: copy the disks, make a private network, start the VM with outbound traffic off.
 4. In each copy: kill the frozen runner and the agent, check they are gone, renew `/etc/machine-id`.
