@@ -7,7 +7,7 @@ starts its database and loads its data once. One step then forks the running VM 
 share of the tests with everything already in memory.
 
 > **Status, Dec 26, 2026: it works, and is young.** A push runs a job in a fresh VM, and `dp split` splits it
-> ([first splits](bench/results/2026-12-26-first-splits.md)). No benchmark and no tested install guide yet. Progress: [CHECKLIST.md](CHECKLIST.md).
+> ([first splits](bench/results/2026-12-26-first-splits.md)). No benchmark yet, and the install steps have not been tried on an empty server. Progress: [CHECKLIST.md](CHECKLIST.md).
 
 ## The problem
 
@@ -31,7 +31,7 @@ jobs:
 1. A job arrives, and a fresh VM is forked for it from a warm template.
 2. `dp split` freezes GitHub's runner for a moment and captures the job's VM, memory and disk together, as a virtax point.
 3. Each copy starts from that point with outbound traffic off. The duplicated GitHub runner in it wakes frozen and is killed before any test runs.
-4. The copies run their share. Output, exit codes and result files return to the original job.
+4. The copies run their share. Their output and exit codes return to the original job. Files they write do not, yet.
 5. The copies and the point are removed. If a copy fails, the step fails.
 
 The design, its rules and its risks are in [PLAN.md](PLAN.md).
@@ -47,9 +47,8 @@ A copy also holds everything the job's memory holds. Treat it as knowing every s
 | `cmd/dp` | Go binary inside the job VM: `dp split` and its agent |
 | `internal` | Go code the two share |
 | `controller` | TypeScript service that creates, splits and removes VMs |
-| `action` | GitHub Action wrapper for `dp split` |
 | `images/runner` | Image for the job VM |
-| `examples` | Demo project and workflows |
+| `examples` | A workflow that loads a database once and splits |
 | `bench` | Benchmark, with raw results in `bench/results` |
 | `scripts` | Install and cleanup helpers |
 | `infra` | Terraform for the server |
@@ -58,7 +57,28 @@ A copy also holds everything the job's memory holds. Treat it as knowing every s
 
 ## Run it
 
-Install steps will be added once they have been tested on an empty server.
+You need a Linux server with KVM and kernel 6.17 or later, a GitHub repository, and about half an hour.
+In short: install virtax, build the job VM's template, make a GitHub App, install the controller.
+Every command is in [docs/install.md](docs/install.md). Then try the [example](examples/postgres).
+
+Without a server, the tests run on any machine with Go 1.27 and Node 22.18. They use the fake cluster in virtax's SDK:
+
+```bash
+go test -race ./...
+cd controller && npm ci && npm test
+```
+
+## What is new
+
+virtax can capture a running VM and start copies of it. Dirty Pages makes that safe and useful for a CI job in progress:
+
+- **A job splits itself with one command**, inside an ordinary GitHub Actions workflow.
+- **The copies do not act as the job.** Each wakes with a duplicate of GitHub's runner and its credentials. That runner is
+  frozen before the capture and killed before any test. The copy has its own network with outbound traffic off.
+- **A crash leaves nothing behind.** The controller's only record is labels on the VMs. After `kill -9`, the next one takes up
+  running jobs and removes the rest. We did this [during live splits](bench/results/2026-12-26-first-splits.md).
+
+Forking a CI machine is not new in itself: see [earlier work](#earlier-work).
 
 ## Results
 

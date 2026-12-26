@@ -1,0 +1,28 @@
+name: split
+on:
+  push:
+    paths: [.github/workflows/split.yml, tests.sh]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: dirty-pages
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up once
+        run: |
+          docker run -d --name pg -e POSTGRES_PASSWORD=x -p 5432:5432 postgres:17-alpine
+          until docker exec pg psql -h 127.0.0.1 -U postgres -c 'select 1' >/dev/null 2>&1; do sleep 0.3; done
+          docker exec pg psql -U postgres -qc "create table t as select g id, md5(g::text) v from generate_series(1,1000000) g"
+          echo "started $(docker exec pg psql -U postgres -Atc 'select pg_postmaster_start_time()')" | tee "$RUNNER_TEMP/setup"
+      - name: Test in four copies
+        run: dp split --copies 4 -- ./tests.sh {index} {total}
+      - name: The job goes on
+        run: docker exec pg psql -U postgres -Atc 'select count(*) from t'
+      - name: Split again, one copy fails
+        id: bad
+        continue-on-error: true
+        run: dp split --copies 2 -- bash -c 'echo "copy {index}"; [ {index} = 1 ]'
+      - run: '[ "${{ steps.bad.outcome }}" = failure ]'

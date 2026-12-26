@@ -72,7 +72,7 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 ## Phase 7. Make it usable by a judge: Fri Jan 1
 
 - [ ] Feature freeze
-- [ ] README: what it does, how to run it, what is new, limits, earlier work, what was made during the hackathon
+- [ ] README: final pass. What it does, how to run it, what is new, limits and earlier work are there since Dec 26
 - [x] License file (Apache 2.0), and licenses of what we use
 - [ ] Search the whole repository and its history for keys and personal details
 - [ ] **A clean install works using only the README**
