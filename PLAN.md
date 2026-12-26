@@ -1,7 +1,7 @@
 # Dirty Pages: build plan
 
 Team and project name: **Dirty Pages**. Updated Dec 26, 2026.
-Deadline: Jan 2 23:59 CET = Jan 3 04:29 IST. Our own cutoff: Jan 2 22:00 IST. About 3 hours per evening.
+Deadline: Jan 2 23:59 CET = Jan 3 04:29 IST. We submit Dec 31, by 22:00 IST. About 3 hours per evening.
 
 Tasks by phase: [CHECKLIST.md](CHECKLIST.md). Why this idea and not another: [IDEAS.md](IDEAS.md). Rules: [virtax.dev/hackathon](https://virtax.dev/hackathon/).
 
@@ -88,20 +88,19 @@ GitHub <--long poll-- listener (Go) --JSON lines--> controller (TypeScript, virt
 
 ## Schedule
 
+**We submit once, on Thu Dec 31.** Jan 1 and 2 are spare: a later submission replaces an earlier one until the deadline.
+
 | Day | Work | Done when |
 |---|---|---|
-| Thu Dec 24 | Registered and joined Discord (done). Pick a [server](docs/servers.md), virtax install, template quickstart | **Gate A**, passed Dec 26 |
-| Fri Dec 25 | By hand: runner image, GitHub App, one real job in a fork, then the split checks. Time each stage | **Gate B** |
-| Sat Dec 26 | Listener and controller: job arrives, fork, run, discard | A push runs a job with no manual step |
-| Sun Dec 27 | Concurrency limit, timeouts, cancel, orphan cleanup, tests on the fake. Public repo | `kill -9` leaks nothing. **Submit v0** with a rough video |
-| Mon Dec 28 | `dp` agent and `dp split`: capture, copies, run, exit codes | A real workflow splits into 4 and goes green |
-| Tue Dec 29 | Split safety: runner kill, clean environment, result files, cancel, lost copy | Every rule above has a test |
-| Wed Dec 30 | Keep a failed copy and open a shell in it. Template rebuild by command | Shell opened in the failed test's exact state |
-| Thu Dec 31 | Benchmark from one command, results stored with raw data | Results table is generated, not typed |
-| Fri Jan 1 | Feature freeze. README. Clean install using only the README | Works on an empty server |
-| Sat Jan 2 | Final benchmark, video under 3 minutes, submit by 22:00 IST | Submitted, links checked logged out |
+| Dec 24 to 26 | Server, both gates, listener, controller, `dp split`, public repository | Done Dec 26 |
+| Sun Dec 27 | Result files live, a server without memory for the copies, packet check from one command, service after a restart. Example with slow setup | Every rule above has a test |
+| Mon Dec 28 | Benchmark from one command, first full run. Shell in a failed copy, if time is left | Results table is generated, not typed |
+| Tue Dec 29 | Final benchmark on n2-standard-8. **Feature freeze.** Numbers go into the README and the video script | Results published with raw data |
+| Wed Dec 30 | Clean install using only the README. Record the screen and the voice | Works on an empty server |
+| Thu Dec 31 | Edit the video, check all links logged out, submit by 22:00 IST | Submitted |
+| Jan 1 and 2 | Spare. Only fixes, then submit again if needed | |
 
-**If late, cut in this order:** automatic template rebuild, shell in a failed copy, result file collection.
+**If late, cut in this order:** shell in a failed copy, the second benchmark workload.
 **Never cut:** runner kill and network block, orphan cleanup, benchmark, clean install test.
 **Dropped from the first plan:** standby pool, metrics endpoint.
 

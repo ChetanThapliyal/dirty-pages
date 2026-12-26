@@ -1,7 +1,7 @@
 # Checklist
 
 What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md). Updated Dec 26, 2026.
-**Own cutoff: Sat Jan 2, 22:00 IST.** Tasks marked **You** need the account owner. A phase ends only when its last line is true.
+**We submit Thu Dec 31, by 22:00 IST.** Jan 1 and 2 are spare. Tasks marked **You** need the account owner. A phase ends only when its last line is true.
 
 ## Phase 0. Setup: done
 
@@ -34,7 +34,6 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 - [x] Controller (TypeScript): fork from the template, start the job, remove the VM. Tests on virtax's fake
 - [x] Concurrency limit, cancel, orphan cleanup, live. The time limit for a job is tested on the fake only
 - [x] **A push runs a job with no manual step, and `kill -9` of the controller leaks nothing** ([log](bench/results/2026-12-26-first-jobs.md))
-- [ ] **You:** submit v0 on Dec 27 with a rough video. The last submission counts
 
 ## Phase 3. `dp split`: Mon Dec 28
 
@@ -45,22 +44,22 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 - [x] Remove copies, networks and the point, also after a failure
 - [x] **A real workflow splits into 4 and goes green** ([log](bench/results/2026-12-26-first-splits.md))
 
-## Phase 4. Split safety: Tue Dec 29
+## Phase 4. Split safety: Sun Dec 27
 
 - [x] Clean the copy: runner credentials, `_work/_temp`, tokens in the environment
 - [x] Every copy ends as passed, failed, timed out or lost. A lost copy fails the step
 - [ ] Cancelled job and killed copy are tested, live too. Still open: a server without memory for the copies
 - [ ] The packet check runs from one command. Done once against the real product: nothing left the copies
-- [ ] Result files copied back
+- [ ] Result files copied back (`--files`). Written and tested on Dec 26. Still open: a rebuilt template and a live run
+- [ ] The service comes back by itself after the server restarts
 - [ ] **Every rule in PLAN.md has a test**
 
-## Phase 5. Debugging and templates: Wed Dec 30
+## Phase 5. Example and debugging: Sun Dec 27 to Mon Dec 28
 
-- [ ] Keep a failed copy on request, open a shell in it, let it expire
-- [ ] Example project in `examples` whose setup is truly slow
-- [ ] **Shell opened in a failed test's exact state**
+- [ ] **Example project in `examples` whose setup is truly slow.** The benchmark needs it
+- [ ] If time is left: keep a failed copy on request, open a shell in it, let it expire
 
-## Phase 6. Benchmark: Thu Dec 31
+## Phase 6. Benchmark: Mon Dec 28 to Tue Dec 29
 
 - [ ] Move to n2-standard-8: four copies fill the processors of the 4 vCPU server
 - [ ] Three ways: one job, N separate jobs, one job split. Two workloads, one of which should not gain
@@ -69,7 +68,7 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 - [ ] Try a faster disk for the capture. **You:** agree to its cost first
 - [ ] **One command produces the results table**
 
-## Phase 7. Make it usable by a judge: Fri Jan 1
+## Phase 7. Make it usable by a judge: Tue Dec 29 to Wed Dec 30
 
 - [ ] Feature freeze
 - [ ] README: final pass. What it does, how to run it, what is new, limits and earlier work are there since Dec 26
@@ -77,17 +76,17 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 - [ ] Search the whole repository and its history for keys and personal details
 - [ ] **A clean install works using only the README**
 
-## Phase 8. Submit: Sat Jan 2
+## Phase 8. Submit: Thu Dec 31
 
-- [ ] Final benchmark, video script
-- [ ] **You:** record the video, three minutes or less
+- [ ] Video script, shot list and edit. A separate agent does this
+- [ ] **You:** record the screen and the voice. Three minutes or less, no face
 - [ ] All links open while logged out
 - [ ] **You:** submit by 22:00 IST
 - [ ] **You:** `terraform destroy` once judging can no longer need the server
 
 ## If we run late
 
-Cut in this order: template rebuild command, shell in a failed copy, result files.
+Cut in this order: shell in a failed copy, the second benchmark workload.
 Never cut: runner kill and network block, orphan cleanup, benchmark, clean install.
 
 ## Which agent does what

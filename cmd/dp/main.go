@@ -10,11 +10,12 @@ import (
 	"github.com/ChetanThapliyal/dirty-pages/internal/wire"
 )
 
-const usage = `usage: dp split [--copies N] [--timeout 30m] [--env NAME]... -- COMMAND [ARGUMENT]...
+const usage = `usage: dp split [--copies N] [--timeout 30m] [--env NAME]... [--files PATH]... -- COMMAND [ARGUMENT]...
 
 Copies the machine this job runs in, memory and disk, and runs COMMAND once in each copy.
 {index} (from 1) and {total} in the command are replaced; DP_INDEX and DP_TOTAL are set too.
 Copies cannot reach the network. The step fails if any copy fails.
+Files that match a PATH, such as 'reports/*.xml', come back to dp-files/1, dp-files/2 and so on. --into names another folder.
 
 Exit codes: 0 every copy passed, 1 one did not, 2 wrong arguments, 3 no split was made.
 `
@@ -43,6 +44,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return answer(stdout, thaw)
 	case "clean-copy":
 		return answer(stdout, cleanCopy)
+	case "pack":
+		if err := pack(args[1:], stdout, stderr); err != nil {
+			fmt.Fprintln(stderr, "dp: the files could not be sent:", err)
+			return 1
+		}
+		return 0
 	case "help", "-h", "--help":
 		fmt.Fprint(stdout, usage)
 		return 0

@@ -16,6 +16,7 @@ const request: Request = {
   cwd: "/home/runner/_work/r/r",
   env: { PATH: "/bin", CI: "true" },
   timeout: 60,
+  files: [],
 };
 
 type Line = Record<string, unknown>;
@@ -73,6 +74,31 @@ test("one copy that fails makes the split fail, with its code", async (t) => {
   await start();
   assert.deepEqual(outcomes(), ["passed", "failed", "failed"]);
   assert.deepEqual(said.filter((line) => line["type"] === "copy_done").map((line) => line["code"]).sort(), [0, 137, 7]);
+  assert.equal(said.at(-1)!["outcome"], "failed");
+});
+
+test("the files asked for are sent before a copy is done, also from one that failed", async (t) => {
+  const { start, said, outcomes, execs, left, jobOnly } = await split(t, (exec) =>
+    is(exec, "dp pack") ? { code: 0, output: "tar", errors: "a note\n" } : is(exec, "t.sh") ? { code: is(exec, "2/2") ? 1 : 0 } : undefined,
+  );
+  await start({ copies: 2, files: ["reports/*.xml", "log"] });
+  assert.deepEqual(outcomes(), ["passed", "failed"]);
+  for (const copy of [1, 2]) {
+    const lines = said.filter((line) => line["copy"] === copy);
+    assert.deepEqual(lines.find((line) => line["type"] === "files"), { type: "files", id: "s1", copy, data: Buffer.from("tar").toString("base64") });
+    assert.equal(lines.at(-1)!["type"], "copy_done");
+  }
+  const packs = execs.filter((exec) => is(exec, "dp pack"));
+  assert.deepEqual(packs[0]!.command.slice(-3), ["pack", "reports/*.xml", "log"]);
+  assert.ok(packs.every((exec) => exec.user === "runner" && exec.cwd === request.cwd), "with no more rights than the job has");
+  assert.deepEqual(await left(), jobOnly);
+});
+
+test("a copy that passed but could not send its files is not passed", async (t) => {
+  const { start, said, outcomes } = await split(t, (exec) => (is(exec, "dp pack") ? { code: 1 } : is(exec, "t.sh") ? { code: is(exec, "2/2") ? 7 : 0 } : undefined));
+  await start({ copies: 2, files: ["log"] });
+  assert.deepEqual(outcomes(), ["lost", "failed"]);
+  assert.ok(said.filter((line) => line["type"] === "copy_done").every((line) => line["error"] === "its files could not be sent"));
   assert.equal(said.at(-1)!["outcome"], "failed");
 });
 
@@ -254,7 +280,7 @@ test("the agent: nothing before hello counts, cancel cancels, bad requests are r
 
 test("requests are checked", () => {
   assert.equal(typeof parse({ ...request }), "object");
-  for (const change of [{ id: "a b" }, { id: "../x" }, { copies: 0 }, { copies: 1.5 }, { command: [] }, { command: ["a\0"] }, { command: "x" }, { cwd: "x" }, { env: { A: 1 } }, { env: null }, { timeout: 0 }, { pid: -1 }, { user: "" }])
+  for (const change of [{ id: "a b" }, { id: "../x" }, { copies: 0 }, { copies: 1.5 }, { command: [] }, { command: ["a\0"] }, { command: "x" }, { cwd: "x" }, { env: { A: 1 } }, { env: null }, { timeout: 0 }, { files: "x" }, { files: [1] }, { pid: -1 }, { user: "" }])
     assert.equal(typeof parse({ ...request, ...change }), "string", JSON.stringify(change));
 });
 

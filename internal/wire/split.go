@@ -15,6 +15,7 @@ type Split struct {
 	Cwd     string            `json:"cwd"`
 	Env     map[string]string `json:"env"`
 	Timeout int               `json:"timeout"` // seconds
+	Files   []string          `json:"files,omitempty"`
 }
 
 // Event is a line about a split, from the controller to `dp split`.

@@ -67,7 +67,7 @@ Agent to controller:
 | `type` | Fields | Meaning |
 |---|---|---|
 | `hello` | | Answer to `reset`. The controller ignores everything the agent said before it |
-| `split` | `id`, `pid`, `user`, `copies`, `command`, `cwd`, `env`, `timeout` | A step asks for a split. `pid` and `user` are the caller's, told by the kernel and not by the caller. `timeout` is in seconds, for each copy's command |
+| `split` | `id`, `pid`, `user`, `copies`, `command`, `cwd`, `env`, `timeout`, `files` | A step asks for a split. `pid` and `user` are the caller's, told by the kernel and not by the caller. `timeout` is in seconds, for each copy's command. `files` are the paths and patterns to bring back, if any |
 | `cancel` | `id` | `dp split` went away: the job was cancelled or the step ended |
 
 Controller to agent:
@@ -79,6 +79,7 @@ Controller to agent:
 | `started` | `id`, `ms` | The point is taken and the runner runs again |
 | `copy_started` | `id`, `copy`, `ms` | The copy is clean and its command begins |
 | `output` | `id`, `copy`, `stream`, `data` | Bytes a copy wrote, base64, at most 32 KiB. `stream` is `out` or `err` |
+| `files` | `id`, `copy`, `data` | A piece of the tar with the files of a copy, base64, at most 32 KiB |
 | `copy_done` | `id`, `copy`, `outcome`, `code`, `ms`, `error` | Sent exactly once per copy |
 | `split_done` | `id`, `outcome` | Last line of a split |
 
@@ -95,9 +96,13 @@ Controller to agent:
 6. For each copy, at the same time: copy the disk (the first is made already), make a network, start the VM from the point with outbound traffic off.
 7. `dp clean-copy`. It first checks that the runner is still frozen, so a wrong step 4 would show. If it does not answer ok, the copy is `lost`, and its command is never run.
 8. Run the command as `runner`, in the step's folder, with the step's environment as cleaned below.
-9. Remove the copy, its disk and its network. After the last one, remove the point.
+9. If files were asked for, run `dp pack` in the same folder, as the same user, and pass its tar on. This happens after a failed command too, but not after a timeout.
+10. Remove the copy, its disk and its network. After the last one, remove the point.
 
-Not built yet: copying result files back.
+### Files
+
+`dp split` unpacks each copy's tar into `dp-files/N`. It writes nothing outside that folder and takes plain files only, 256 MiB per copy at most.
+A pattern that matches nothing is only mentioned. But a copy whose files did not all arrive does not count as passed.
 
 ### Outcomes
 
@@ -108,6 +113,8 @@ Not built yet: copying result files back.
 | `timed_out` | It ran longer than `timeout` |
 | `cancelled` | The job was cancelled, or the step ended |
 | `lost` | Anything else: the copy never started, could not be cleaned, or stopped answering |
+
+A copy that passed but could not send its files is `lost`.
 
 `dp split` ends with 0 if every copy passed, 1 if any did not, 2 for wrong arguments and 3 if no split was made.
 

@@ -1,6 +1,6 @@
 import { constants } from "node:os";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { OciMachine, OciPoint } from "virtax";
+import type { OciMachine, OciPoint, Process } from "virtax";
 import { why, type Log } from "./log.ts";
 import { label, type Vms } from "./vms.ts";
 
@@ -14,6 +14,8 @@ export interface Request {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
   readonly timeout: number;
+  /** Paths and patterns to bring back from each copy, inside `cwd`. */
+  readonly files: readonly string[];
 }
 
 export type Outcome = "passed" | "failed" | "timed_out" | "cancelled" | "lost";
@@ -29,14 +31,15 @@ const isCount = (value: unknown): value is number => Number.isInteger(value) && 
 
 /** The request in a line, or what is wrong with it. A job may send anything. */
 export function parse(message: Readonly<Record<string, unknown>>): Request | string {
-  const { id, pid, user, copies, command, cwd, env, timeout } = message;
+  const { id, pid, user, copies, command, cwd, env, timeout, files = [] } = message;
   if (typeof id !== "string" || !/^[a-z0-9]{1,16}$/.test(id)) return "the id is not usable";
   if (!isCount(pid) || !isText(user) || user === "" || !isText(cwd) || !cwd.startsWith("/")) return "the request is incomplete";
   if (!isCount(copies)) return "the number of copies must be at least 1";
   if (!Array.isArray(command) || command.length === 0 || !command.every(isText) || command[0] === "") return "there is no command to run";
   if (typeof env !== "object" || env === null || !Object.values(env).every(isText)) return "the environment is not usable";
   if (!isCount(timeout)) return "the timeout must be at least 1 second";
-  return { id, pid, user, copies, command, cwd, env: env as Record<string, string>, timeout };
+  if (!Array.isArray(files) || !files.every(isText)) return "the files are not usable";
+  return { id, pid, user, copies, command, cwd, files, env: env as Record<string, string>, timeout };
 }
 
 /** Places for copies, given out in the order they are asked for. */
@@ -93,6 +96,9 @@ export interface SplitLimits {
 }
 
 const outputPiece = 32 * 1024;
+
+/** How long the files of a copy may take. */
+const filesWithin = 5 * 60_000;
 
 /** Splits jobs: docs/protocol.md section 3. */
 export class Splits {
@@ -225,7 +231,11 @@ export class Splits {
       began = true;
       timer = setTimeout(() => timedOut.abort(), request.timeout * 1000);
       code = await this.#command(copy, all, AbortSignal.any([signal, timedOut.signal]));
-      outcome = code === 0 ? "passed" : "failed";
+      clearTimeout(timer); // it is for the command alone
+      if (request.files.length > 0) error = await this.#files(copy, all, AbortSignal.any([signal, AbortSignal.timeout(filesWithin)]));
+      signal.throwIfAborted();
+      if (code !== 0) outcome = "failed"; // also without its files: the test's own result says more
+      else if (error === undefined) outcome = "passed";
     } catch (reason) {
       if (signal.aborted) outcome = "cancelled";
       else if (timedOut.signal.aborted) outcome = "timed_out";
@@ -244,14 +254,31 @@ export class Splits {
     const { id, copies, user, cwd } = request;
     const command = request.command.map((part) => part.replaceAll("{index}", String(index)).replaceAll("{total}", String(copies)));
     const process = await this.#vms.start(copy, command, { user, cwd, env: { ...request.env, DP_INDEX: String(index), DP_TOTAL: String(copies) } });
-    const pass = async (stream: AsyncIterable<Uint8Array>, name: "out" | "err") => {
+    return this.#follow(process, { type: "output", id, copy: index, stream: "out" }, { type: "output", id, copy: index, stream: "err" }, send, signal);
+  }
+
+  /** Sends the files that were asked for, as a tar. Answers with what went wrong. */
+  async #files(copy: OciMachine, { index, request, send }: { index: number; request: Request; send: Send }, signal: AbortSignal): Promise<string | undefined> {
+    const { id, user, cwd, files } = request;
+    try {
+      const process = await this.#vms.pack(copy, files, { user, cwd });
+      const code = await this.#follow(process, { type: "files", id, copy: index }, { type: "output", id, copy: index, stream: "err" }, send, signal);
+      return code === 0 ? undefined : "its files could not be sent";
+    } catch (reason) {
+      return `its files could not be sent (${why(reason)})`;
+    }
+  }
+
+  /** Passes on what a process writes, each stream in lines like the one given, and answers with its exit code. */
+  async #follow(process: Process, output: object, errors: object, send: Send, signal: AbortSignal): Promise<number> {
+    const pass = async (stream: AsyncIterable<Uint8Array>, line: object) => {
       for await (const bytes of stream)
         for (let at = 0; at < bytes.length; at += outputPiece) {
           signal.throwIfAborted();
-          await send({ type: "output", id, copy: index, stream: name, data: Buffer.from(bytes.subarray(at, at + outputPiece)).toString("base64") });
+          await send({ ...line, data: Buffer.from(bytes.subarray(at, at + outputPiece)).toString("base64") });
         }
     };
-    const work = Promise.all([process.exit, pass(process.output, "out"), pass(process.errors, "err")]);
+    const work = Promise.all([process.exit, pass(process.output, output), pass(process.errors, errors)]);
     const { promise: stopped, reject } = Promise.withResolvers<never>();
     const stop = () => reject(signal.reason);
     signal.addEventListener("abort", stop, { once: true });

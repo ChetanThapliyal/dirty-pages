@@ -31,7 +31,7 @@ jobs:
 1. A job arrives, and a fresh VM is forked for it from a warm template.
 2. `dp split` freezes GitHub's runner for a moment and captures the job's VM, memory and disk together, as a virtax point.
 3. Each copy starts from that point with outbound traffic off. The duplicated GitHub runner in it wakes frozen and is killed before any test runs.
-4. The copies run their share. Their output and exit codes return to the original job. Files they write do not, yet.
+4. The copies run their share. Their output and exit codes return to the original job. Files come back with `--files`, which is tested but has not run in a live job yet.
 5. The copies and the point are removed. If a copy fails, the step fails.
 
 The design, its rules and its risks are in [PLAN.md](PLAN.md).

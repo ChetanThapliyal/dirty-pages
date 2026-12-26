@@ -197,6 +197,11 @@ export class Vms {
     return process;
   }
 
+  /** Starts what writes a copy's files to its output, as a tar. */
+  async pack(copy: OciMachine, files: readonly string[], options: { user: string; cwd: string }): Promise<Process> {
+    return this.start(copy, [dp, "pack", ...files], { ...options, env: {} });
+  }
+
   /** The job VMs there are, by the name of their job. */
   async jobs(): Promise<Map<string, OciMachine>> {
     const machines = await this.#client.machine.list({ labels: { [label.role]: "job" } });
