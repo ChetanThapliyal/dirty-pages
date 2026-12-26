@@ -24,6 +24,6 @@ for f in init provision ${DP:+dp}; do
 done
 say "setting it up"; vx machine exec "$M" -- touch /opt/dp/go
 for i in $(seq 180); do vx machine exec "$M" -- test -e /run/dp-ready 2>/dev/null && break; [ "$i" -lt 180 ] || { say "not ready after 3 minutes"; vx machine logs "$M" >&2; exit 1; }; sleep 1; done
-P=$(vx machine capture "$M" --name dp-template "${L[@]}" --label "dp.base=${BASE##*:}" --json | jq -r .id); vx point wait "$P" >/dev/null 2>&1
+P=$(vx machine capture "$M" --name dp-template "${L[@]}" --label "dp.built=$(date +%s)" --label "dp.base=${BASE##*:}" --json | jq -r .id); vx point wait "$P" >/dev/null 2>&1
 say "templates now:"; vx point list --label dp.role=template >&2
 echo "$P"

@@ -69,7 +69,7 @@ GitHub <--long poll-- listener (Go) --JSON lines--> controller (TypeScript, virt
 2. The controller moves the waiting step, its parents up to `run.sh`, and our own agent into one cgroup and freezes it.
    Every copy then wakes with a
    runner that cannot run, while the job's own background programs carry on. It captures a
-   point, waits until it is **ready**, then thaws, always from outside the VM. `capture` returns earlier, and nothing tells when the instant was taken.
+   point, waits until the instant has been taken, then thaws, always from outside the VM. `capture` returns earlier; the first copy of the point's disk that virtax accepts shows it. The copies need not wait for the point to be **ready**, which takes seconds longer ([numbers](bench/results/2026-12-26-early-fork.md)).
 3. For each copy: copy the disks, make a private network, start the VM with outbound traffic off.
 4. In each copy: kill the frozen runner and the agent, check they are gone, renew `/etc/machine-id`.
 5. Run the command with a cleaned environment, as the job's own user.

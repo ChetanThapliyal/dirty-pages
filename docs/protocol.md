@@ -27,7 +27,8 @@ Listener to controller:
 | `demand` | `assigned` | GitHub wants this many runners now. **A target, not an event:** sent with every message, repeated or skipped harmlessly |
 | `runner` | `name`, `jit` | Answer to `new_runner`. `jit` is a secret for one job |
 | `runner_failed` | `name`, `error` | The configuration could not be made |
-| `job_started` | `name`, `jobId`, `repository`, `runId`, `job` | The runner `name` took a job |
+| `runner_removed` | `name`, `removed`, `error` | Answer to `remove_runner`. `removed` is false when the runner is running a job or the call failed: then its VM stays |
+| `job_started` | `name`, `jobId`, `repository`, `runId`, `job` | The runner `name` took a job. **May come up to 50 seconds late**, even with the job's end, so nothing may wait for it |
 | `job_completed` | `name`, `jobId`, `result` | It ended. May arrive twice, or for a runner that no longer exists |
 
 Controller to listener:
@@ -38,8 +39,8 @@ Controller to listener:
 | `new_runner` | `name` | Make a one-job runner configuration |
 | `remove_runner` | `name` | Forget a runner that never took a job |
 
-The controller keeps `min(assigned, max)` job VMs. It starts one by forking the template, then asks for its configuration,
-then starts the runner. A job VM ends when its runner process ends, whatever GitHub's messages say.
+The controller keeps `min(assigned, max)` job VMs. It forks the template and asks for the runner's configuration at the
+same time, then starts the runner. A job VM ends when its runner process ends, whatever GitHub's messages say.
 
 If the listener ends, the controller starts it again after 1, 2, 4 ... at most 60 seconds. Running jobs are not touched.
 
@@ -74,7 +75,7 @@ Controller to agent:
 | `type` | Fields | Meaning |
 |---|---|---|
 | `refused` | `id`, `error` | No split was made. The job is untouched |
-| `started` | `id`, `readyMs` | The point is ready and the runner runs again |
+| `started` | `id`, `ms` | The point is taken and the runner runs again |
 | `output` | `id`, `copy`, `stream`, `data` | Bytes a copy wrote, base64, at most 32 KiB. `stream` is `out` or `err` |
 | `copy_done` | `id`, `copy`, `outcome`, `code`, `ms` | Sent exactly once per copy |
 | `split_done` | `id`, `outcome` | Last line of a split |
@@ -84,10 +85,12 @@ Controller to agent:
 1. `dp split` connects to `/run/dp/agent.sock`, which only the job's user and root can open, and sends its request.
 2. The controller refuses if the copies do not fit in the server's memory, if another split of this job is running, or if the request is a copy's own.
 3. `dp freeze`. If it does not answer ok, the controller thaws and refuses.
-4. Capture, then wait until the point is **ready**. `capture` itself returns before the instant is taken. After 5 minutes the controller gives up.
+4. Capture, then copy the point's boot disk, asking again while virtax says it "is still being made". `capture` itself returns
+   before the instant is taken; the first accepted copy shows that it has been. After 5 minutes the controller gives up.
+   Waiting for the point to be **ready** is not needed on one server: that is when all of it has reached the pool, seconds later.
 5. `dp thaw`, always, also after a failure. GitHub's runner renews its job every 60 seconds and each renewal is good for 10 minutes.
-6. For each copy, at the same time: copy the disk, make a network, start the VM from the point with outbound traffic off.
-7. `dp clean-copy`. If it does not answer ok, the copy is `lost`, and its command is never run.
+6. For each copy, at the same time: copy the disk (the first is made already), make a network, start the VM from the point with outbound traffic off.
+7. `dp clean-copy`. It first checks that the runner is still frozen, so a wrong step 4 would show. If it does not answer ok, the copy is `lost`, and its command is never run.
 8. Run the command as `runner`, in the step's folder, with the step's environment as cleaned below.
 9. Copy the `collect` files into `dp-results/<copy>/` in the original.
 10. Remove the copy, its disk and its network. After the last one, remove the point.

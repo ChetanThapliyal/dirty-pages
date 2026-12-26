@@ -25,21 +25,21 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 
 - [x] `git init`, first commit
 - [ ] **You:** create the public repository
-- [ ] **You:** GitHub App with repository Administration read and write, installed on one repository. Key stays on the server
-- [ ] Confirm that a scale set registers on a personal-account repository. If not, use a free organization
+- [x] **You:** GitHub App with repository Administration read and write, installed on one repository. Key stays on the server
+- [x] A scale set registers on a personal-account repository. No organization needed
 - [x] Write down the messages listener, controller and `dp` exchange ([docs/protocol.md](docs/protocol.md))
 - [x] `images/runner`: GitHub's pinned runner image plus our setup. Not published, so no registry is needed
 - [x] Template with one command (`scripts/build-template.sh`, about 1.5 minutes). A job VM forked from it has Docker answering in about 1 s
-- [ ] Listener (Go): scale set, long poll, one JSON line per event, tests
-- [ ] Controller (TypeScript): fork from the template, start the job, remove the VM. Tests on virtax's fake
-- [ ] Concurrency limit, timeouts, cancel, orphan cleanup
-- [ ] **A push runs a job with no manual step, and `kill -9` of the controller leaks nothing**
+- [x] Listener (Go): scale set, long poll, one JSON line per event, tests
+- [x] Controller (TypeScript): fork from the template, start the job, remove the VM. Tests on virtax's fake
+- [x] Concurrency limit, cancel, orphan cleanup, live. The time limit for a job is tested on the fake only
+- [x] **A push runs a job with no manual step, and `kill -9` of the controller leaks nothing** ([log](bench/results/2026-12-26-first-jobs.md))
 - [ ] **You:** submit v0 on Dec 27 with a rough video. The last submission counts
 
 ## Phase 3. `dp split`: Mon Dec 28
 
 - [ ] `dp` agent in the VM, reached over `exec`. `dp split` finds it on a local socket
-- [ ] Freeze only the runner and the waiting step, not what the job left running in the background. Capture, wait until the point is ready, thaw
+- [ ] Freeze only the runner and the waiting step, not what the job left running in the background. Capture, wait until the instant is taken, thaw
 - [ ] Copies: own network, outbound off, runner killed, new `/etc/machine-id`
 - [ ] Run the command as the job's user. Output with a copy number, exit codes back
 - [ ] Remove copies, networks and the point, also after a failure
@@ -65,7 +65,7 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 - [ ] Move to n2-standard-8: four copies fill the processors of the 4 vCPU server
 - [ ] Three ways: one job, N separate jobs, one job split. Two workloads, one of which should not gain
 - [ ] Five runs each: median and slowest, with raw data
-- [ ] Try capturing in the background before the split, so the split itself writes little (the test job takes 6.7 s now)
+- [x] Shorter wait for the copies: they start before the point is ready, so capturing in the background is not needed
 - [ ] Try a faster disk for the capture. **You:** agree to its cost first
 - [ ] **One command produces the results table**
 

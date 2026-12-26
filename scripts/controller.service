@@ -1,0 +1,26 @@
+# The controller as a service. scripts/install-controller.sh puts it in place.
+[Unit]
+Description=Dirty Pages controller
+After=network-online.target virtax-control.service virtax-worker.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/dirty-pages/controller
+EnvironmentFile=/home/ubuntu/.config/dp/controller.env
+ExecStart=/usr/bin/node dist/main.js
+Restart=always
+RestartSec=2
+# 3: another controller works with the same VMs
+RestartPreventExitStatus=3
+# Only the controller is stopped or killed. The listener ends by itself when the controller is gone, and first closes
+# its session with GitHub; killed with the controller, it would keep the next one out for up to a minute.
+KillMode=process
+TimeoutStopSec=30
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

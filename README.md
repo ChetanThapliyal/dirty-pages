@@ -6,8 +6,8 @@ Dirty Pages is a self-hosted GitHub Actions runner on [virtax](https://virtax.de
 starts its database and loads its data once. One step then forks the running VM into copies, and each copy runs a
 share of the tests with everything already in memory.
 
-> **Status, Dec 26, 2026: tested by hand, not built yet.** Splitting a VM works with scripts
-> ([results](bench/results/2026-12-26-gate-b.md)), with real GitHub jobs too, but `dp` does not exist yet.
+> **Status, Dec 26, 2026: half built.** A push runs jobs in fresh VMs ([log](bench/results/2026-12-26-first-jobs.md)).
+> Splitting works with scripts ([results](bench/results/2026-12-26-gate-b.md)), but `dp split` does not exist yet.
 > This page describes what we intend to build for the virtax holiday hackathon. Progress: [CHECKLIST.md](CHECKLIST.md).
 
 ## The problem
