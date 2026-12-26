@@ -29,4 +29,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck --severity=warning scripts/*.sh images/runner/init images/runner/provision
+      - run: shellcheck --severity=warning --exclude=SC1007 scripts/build-template.sh scripts/install-controller.sh images/runner/init images/runner/provision

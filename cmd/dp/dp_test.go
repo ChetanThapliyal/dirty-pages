@@ -226,10 +226,25 @@ func TestParseStat(t *testing.T) {
 }
 
 func TestChainNeedsTheRunner(t *testing.T) {
-	if _, err := chain(os.Getpid()); err == nil || !strings.Contains(err.Error(), "GitHub's runner") {
+	// The numbers and parents of a job's processes. 50 is a program some step left behind.
+	table := map[int]struct {
+		name   string
+		parent int
+	}{10: {"run.sh", 1}, 20: {"Runner.Listener", 10}, 30: {"Runner.Worker", 20}, 40: {"bash", 30}, 41: {"dp", 40}, 50: {"bash", 1}, 51: {"dp", 50}}
+	look := func(pid int) (string, int, string, error) {
+		p, ok := table[pid]
+		if !ok {
+			return "", 0, "", os.ErrNotExist
+		}
+		return p.name, p.parent, "S", nil
+	}
+	if pids, err := chain(41, look); err != nil || !reflect.DeepEqual(pids, []int{41, 40, 30, 20, 10}) {
+		t.Error(pids, err)
+	}
+	if _, err := chain(51, look); err == nil || !strings.Contains(err.Error(), "GitHub's runner") {
 		t.Error(err)
 	}
-	if _, err := chain(1 << 30); err == nil {
+	if _, err := chain(99, look); err == nil {
 		t.Error("a process that does not exist")
 	}
 }

@@ -28,7 +28,7 @@ func freeze(args []string) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	pids, err := chain(*step)
+	pids, err := chain(*step, process)
 	if err != nil {
 		return err
 	}
@@ -73,7 +73,7 @@ func freeze(args []string) error {
 
 // chain is the process and its parents, up to but not including the machine's
 // first process. The runner has to be among them.
-func chain(pid int) ([]int, error) {
+func chain(pid int, process func(int) (name string, parent int, state string, err error)) ([]int, error) {
 	var pids []int
 	runner := false
 	for pid > 1 {
