@@ -58,7 +58,7 @@ GitHub <--long poll-- listener (Go) --JSON lines--> controller (TypeScript, virt
 | `cmd/listener` | Talks to GitHub through its `actions/scaleset` client | The official client is Go. It long-polls, so we open no inbound port |
 | `controller` | Owns every VM, disk, network and point | virtax has no Go SDK, and the TypeScript SDK has a fake control plane for tests |
 | `cmd/dp` | Runs in the job VM: the `dp split` command and a small agent | One static binary, so any image can use it |
-| `images/runner` | The job image: GitHub's runner, git, Docker, `dp` | |
+| `images/runner` | The job VM: GitHub's runner image plus our setup, captured as a template | No image to publish, so anyone can rebuild it |
 
 **The agent uses no network and no key.** The controller starts it with `exec` and speaks to it over that stream.
 `dp split` reaches the agent on a local socket. A job never holds a virtax credential.
@@ -66,9 +66,10 @@ GitHub <--long poll-- listener (Go) --JSON lines--> controller (TypeScript, virt
 ### What a split does
 
 1. `dp split` sends the command, folder and copy count to the controller, then waits.
-2. The agent moves the waiting step and its parents, up to `run.sh`, into one cgroup and freezes it. Every copy then wakes
-   with a runner that cannot run, while the job's own background programs carry on. The controller captures a
-   point, waits until it is **ready**, then thaws the original's runner. `capture` returns earlier, and nothing tells when the instant was taken.
+2. The controller moves the waiting step, its parents up to `run.sh`, and our own agent into one cgroup and freezes it.
+   Every copy then wakes
+   with a runner that cannot run, while the job's own background programs carry on. It captures a
+   point, waits until it is **ready**, then thaws, always from outside the VM. `capture` returns earlier, and nothing tells when the instant was taken.
 3. For each copy: copy the disks, make a private network, start the VM with outbound traffic off.
 4. In each copy: kill the frozen runner and the agent, check they are gone, renew `/etc/machine-id`.
 5. Run the command with a cleaned environment, as the job's own user.

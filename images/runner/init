@@ -1,0 +1,14 @@
+#!/bin/bash
+# The job VM's main process. Mounts made here are seen by every command run in the VM later; mounts made by a command
+# started with virtax's exec are not. Docker's daemon is its child, and dead processes nobody claims end up here.
+set -u
+mountpoint -q /sys/fs/cgroup || mount -t cgroup2 cgroup2 /sys/fs/cgroup
+install -d -m 700 /run/user/0
+install -d -m 700 -o runner -g runner "/run/user/$(id -u runner)"
+/opt/dp/provision > /var/log/dp-provision.log 2>&1 || { echo "provision failed" > /run/dp-failed; tail -20 /var/log/dp-provision.log; exit 1; }
+( until docker info > /dev/null 2>&1; do sleep 0.2; done; touch /run/dp-ready ) &
+while :; do
+  rm -f /var/run/docker.pid
+  dockerd >> /var/log/dockerd.log 2>&1
+  echo "dockerd ended with $?, starting it again"; sleep 1
+done
