@@ -1,0 +1,26 @@
+# Secrets: never commit
+.virtax-state/
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# Build output
+node_modules/
+dist/
+/bin/
+*.log
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfplan
+
+# Installer binary
+/cluster/virtax-install
+
+# Holds the server address; copy cluster.toml.example
+/cluster/cluster.toml

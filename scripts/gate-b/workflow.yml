@@ -1,0 +1,42 @@
+# The real job for gate B. It sets up once, waits to be split from outside, then checks that nothing in it was disturbed.
+name: split-by-hand
+on:
+  workflow_dispatch:
+    inputs:
+      label: { description: Runner label, required: true }
+      after: { description: Seconds to keep working after the split, default: "5" }
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ${{ inputs.label }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up once
+        run: |
+          mkdir -p /tmp/dp
+          docker run -d --name pg -e POSTGRES_PASSWORD=x postgres:17-alpine >/dev/null
+          for i in $(seq 60); do docker exec pg psql -h 127.0.0.1 -U postgres -c 'select 1' >/dev/null 2>&1 && break; sleep 0.5; done
+          docker exec pg psql -U postgres -qc "create table t as select g id, md5(g::text) v from generate_series(1,500000) g; create index on t(id)"
+          # A background program of the job's own: its token exists only in memory.
+          nohup python3 -c '
+          import http.server,os
+          T=os.urandom(8).hex()
+          class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(s): s.send_response(200); s.end_headers(); s.wfile.write(T.encode())
+            def log_message(s,*a): pass
+          http.server.HTTPServer(("127.0.0.1",8099),H).serve_forever()' >/dev/null 2>&1 &
+          sleep 1; curl -s http://127.0.0.1:8099 | tee /tmp/dp/token
+      - name: Split here
+        run: |
+          echo $$ > /tmp/dp/step.pid; touch /tmp/dp/ready
+          n=0; until [ -e /tmp/dp/result ]; do n=$((n+1)); echo "waiting $n"; sleep 1; done
+          cat /tmp/dp/result; ! grep -q FAILED /tmp/dp/result
+      - name: Still intact
+        run: |
+          [ "$(curl -s http://127.0.0.1:8099)" = "$(cat /tmp/dp/token)" ]
+          [ "$(docker exec pg psql -U postgres -Atc 'select count(*) from t')" = 500000 ]
+          curl -sf https://api.github.com/zen; echo
+          for i in $(seq "$AFTER"); do echo "working $i"; sleep 1; done
+        env: { AFTER: "${{ inputs.after }}" }
