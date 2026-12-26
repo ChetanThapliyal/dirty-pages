@@ -73,7 +73,7 @@ What is left to do, phase by phase. Design and reasons are in [PLAN.md](PLAN.md)
 
 - [ ] Feature freeze
 - [ ] README: what it does, how to run it, what is new, limits, earlier work, what was made during the hackathon
-- [ ] License file, and licenses of what we use
+- [x] License file (Apache 2.0), and licenses of what we use
 - [ ] Search the whole repository and its history for keys and personal details
 - [ ] **A clean install works using only the README**
 

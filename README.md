@@ -72,3 +72,14 @@ Everything in this repository. Work began on Dec 24, 2026. It builds on virtax, 
 ## Earlier work
 
 Forking a running CI machine is not a new idea. See [IDEAS.md](IDEAS.md) for the earlier work we know of.
+
+## License
+
+Copyright 2026 ChetanThapliyal. Licensed under the [Apache License 2.0](LICENSE).
+
+The programs are built with packages that keep their own licenses. We include none of their source here.
+
+| Part | Uses |
+|---|---|
+| `cmd/listener` | `actions/scaleset` and `golang-jwt/jwt` (MIT), `google/uuid` (BSD 3-clause) |
+| `controller` | `virtax` SDK (Apache 2.0), and the packages it brings: MIT, ISC, BSD 3-clause or Apache 2.0 |
